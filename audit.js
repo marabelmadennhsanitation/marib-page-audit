@@ -19,8 +19,12 @@ function auditPage() {
     canonicalValid = !!canonicals[0]?.getAttribute('href') && ['https:', 'http:'].includes(canonical.protocol);
   } catch {}
   checks.push(check('canonical', canonicals.length === 1 && canonicalValid ? 'pass' : 'review', {count: canonicals.length}));
-  const robotsNoindex = [...meta('robots'), ...meta('googlebot'), ...meta('bingbot')].some(el => /(^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(el.getAttribute('content') || ''));
-  checks.push(check('robots', robotsNoindex ? 'review' : 'pass', {noindex: robotsNoindex}));
+  // Report each explicit HTML directive separately; never infer a search engine's actual index state.
+  const hasNoindex = name => meta(name).some(el => /(^|[\s,])(?:noindex|none)(?=$|[\s,])/i.test(el.getAttribute('content') || ''));
+  const generalNoindex = hasNoindex('robots');
+  const googlebotNoindex = hasNoindex('googlebot');
+  const bingbotNoindex = hasNoindex('bingbot');
+  checks.push(check('robots', generalNoindex || googlebotNoindex || bingbotNoindex ? 'review' : 'pass', {generalNoindex,googlebotNoindex,bingbotNoindex}));
   const ogKeys = ['og:title', 'og:description', 'og:image'];
   const og = ogKeys.map(name => present(property(name)));
   const socialMissing = og.filter(set => !set).length;
@@ -109,7 +113,7 @@ function auditPage() {
   checks.push(check('viewport', mobile ? 'pass' : 'review', {mobile}));
   // Prefer review items if the page contains more than 100 images. No URLs or ALT text returned.
   imageDetails.sort((a,b)=>Number(a.altStatus==='present')-Number(b.altStatus==='present') || a.index-b.index);
-  return {schemaVersion:2, checks, imageDetails:imageDetails.slice(0,100), totalImages:images.length};
+  return {schemaVersion:3, checks, imageDetails:imageDetails.slice(0,100), totalImages:images.length};
 }
 
 /* Explicit user action: scroll to an image as it currently appears in the same page. */

@@ -29,7 +29,7 @@ test('missing metadata, noindex, broken anchor, ALT and naming hints',()=>{
   'input,select,textarea':[element('INPUT',{type:'email'})],
   'a[href]':[element('A',{href:'#missing'}),element('A',{href:'http://example.test'}),element('A',{href:'http://['}),element('A',{href:''})]
  }});
- assert.equal(pick(r,'robots').noindex,true);assert.equal(pick(r,'headings').skipped,1);assert.equal(pick(r,'headings').h1,2);assert.equal(pick(r,'links').missingAnchor,1);assert.equal(pick(r,'links').insecure,1);assert.equal(pick(r,'links').malformed,1);assert.equal(pick(r,'links').empty,1);assert.equal(pick(r,'images').missingAlt,1);assert.equal(pick(r,'forms').missingLabel,1);assert.equal(r.checks.filter(x=>x.status==='review').length,11);
+ assert.equal(pick(r,'robots').generalNoindex,true);assert.equal(pick(r,'headings').skipped,1);assert.equal(pick(r,'headings').h1,2);assert.equal(pick(r,'links').missingAnchor,1);assert.equal(pick(r,'links').insecure,1);assert.equal(pick(r,'links').malformed,1);assert.equal(pick(r,'links').empty,1);assert.equal(pick(r,'images').missingAlt,1);assert.equal(pick(r,'forms').missingLabel,1);assert.equal(r.checks.filter(x=>x.status==='review').length,11);
 });
 test('report does not leak text, destinations, query strings or form values',()=>{
  const r=run({title:'PRIVATE-TITLE',href:'https://example.test/private?token=SECRET_QUERY',groups:{
@@ -70,4 +70,13 @@ test('locate scrolls only matching image on same document',()=>{
  assert.equal(vm.runInNewContext(source+"\nlocateAuditImage('https://elsewhere.test/',1,'missing')",ctx),false);
  assert.equal(vm.runInNewContext(source+"\nlocateAuditImage('https://example.test/',1,'present')",ctx),false);
  assert.equal(vm.runInNewContext(source+"\nlocateAuditImage('https://example.test/',1,'missing')",ctx),true);assert.equal(calls,1);
+});
+
+test('reports general, Googlebot and Bingbot directives separately',()=>{
+ const result=tags=>pick(run({groups:{'meta[name]':tags.map(([name,content])=>element('META',{name,content}))}}),'robots');
+ assert.deepEqual(result([['BINGBOT','follow, NOINDEX']]),{key:'robots',status:'review',generalNoindex:false,googlebotNoindex:false,bingbotNoindex:true});
+ assert.deepEqual(result([['googlebot','none'],['robots','index, follow']]),{key:'robots',status:'review',generalNoindex:false,googlebotNoindex:true,bingbotNoindex:false});
+ assert.deepEqual(result([['robots','noindex']]),{key:'robots',status:'review',generalNoindex:true,googlebotNoindex:false,bingbotNoindex:false});
+ assert.deepEqual(result([['robots','noimageindex'],['bingbot','index, nofollow']]),{key:'robots',status:'pass',generalNoindex:false,googlebotNoindex:false,bingbotNoindex:false});
+ assert.equal(run().schemaVersion,3);
 });
