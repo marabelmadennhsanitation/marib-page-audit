@@ -7,8 +7,10 @@ A small, open-source Firefox extension for inspecting **public** Arabic and Engl
 - Page language/direction, heading outline, image ALT presence and form naming hints.
 - Internal/external link counts, malformed URLs and unresolved same-document anchors.
 - Mobile viewport tag. One-click redacted JSON export.
+- Image review list (missing/empty ALT first), inferred formats including WebP/AVIF, intrinsic and rendered pixel dimensions, and encoded byte sizes when available from existing Resource Timing entries. Locate an image on the current page with an explicit click.
+- Open Graph and X/Twitter card field presence, declared OG image dimensions. No extra requests.
 
-**Privacy:** two permissions only: `activeTab` and `scripting`. Explicit click triggers a local, read-only DOM scan of the selected tab. No server requests, telemetry, accounts, cookies, persistent storage or form field values. The export contains aggregate counts/booleans, not titles, URLs, page text, or HTML. No automatic publication or external links are opened. Use on public pages; do not audit private pages unnecessarily.
+**Privacy:** two permissions only: `activeTab` and `scripting`. Explicit click triggers a local, read-only DOM scan of the selected tab. No server requests, telemetry, accounts, cookies, persistent storage or form field values. The export contains aggregate counts/booleans, not titles, URLs, page text, or HTML. The popup displays at most 100 redacted image records. Clicking Locate scrolls the page without changing its content. No automatic publication or external links are opened. Use on public pages; do not audit private pages unnecessarily.
 
 ## Test / install (desktop Firefox)
 1. Download or clone the source.
@@ -19,7 +21,7 @@ A small, open-source Firefox extension for inspecting **public** Arabic and Engl
 Run unit checks with `node --test tests.cjs`. These checks exercise the audit using representative DOM fixtures, not Firefox itself.
 
 ## Limitations
-This is a preliminary, top-level document DOM audit, not an HTTP crawler. It does not fetch link destinations or check response codes, robots.txt, sitemaps, HTTP headers, search-engine indexing, real mobile layout, contrast, shadow DOM or cross-origin frames. Empty ALT may be intentional; naming/heading checks require manual review. No accessibility certification or ranking guarantee.
+This is a preliminary, top-level document DOM audit, not an HTTP crawler. It does not fetch link destinations or check response codes, robots.txt, sitemaps, HTTP headers, search-engine indexing, real mobile layout, contrast, shadow DOM or cross-origin frames. Empty ALT may be intentional; naming/heading checks require manual review. Image file extensions are only hints, not verified MIME types; unavailable dimensions or encoded bytes are reported as unknown. No accessibility certification or ranking guarantee.
 
 ## العربية
 أداة مفتوحة المصدر لفحص عناوين الصفحات والأوصاف الوصفية وبيانات المشاركة والروابط والمراسي والنصوص البديلة ولغة الموقع واتجاهه. تعمل محليًا في التبويب الذي يختاره المستخدم فقط. لا ترسل بيانات ولا تقرأ القيم المدخلة في النماذج. الفحص أولي ويحتاج مراجعة يدوية؛ لا يضمن الأرشفة أو الترتيب ولا يتحقق من استجابة HTTP للروابط.

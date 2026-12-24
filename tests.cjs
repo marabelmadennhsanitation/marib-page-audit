@@ -4,9 +4,9 @@ const source=fs.readFileSync(__dirname+'/audit.js','utf8');
 function element(tagName,attrs={},extra={}) {
  return Object.defineProperties({tagName,getAttribute:n=>attrs[n]??null,hasAttribute:n=>Object.hasOwn(attrs,n),closest:()=>null},Object.getOwnPropertyDescriptors(extra));
 }
-function run({title='Contact',lang='en',dir='ltr',groups={},ids=[],href='https://example.test/contacts/'}={}) {
+function run({title='Contact',lang='en',dir='ltr',groups={},ids=[],href='https://example.test/contacts/',resources=[]}={}) {
  const doc={title,baseURI:href,documentElement:element('HTML',lang?{lang}:{}),querySelectorAll:s=>groups[s]??[],getElementById:id=>ids.includes(id)?{}:null};
- return JSON.parse(JSON.stringify(vm.runInNewContext(source+'\nauditPage()', {document:doc,location:{href},URL,getComputedStyle:()=>({direction:dir})})));
+ return JSON.parse(JSON.stringify(vm.runInNewContext(source+'\nauditPage()', {document:doc,location:{href},URL,getComputedStyle:()=>({direction:dir}),performance:{getEntriesByType:()=>resources}})));
 }
 const pick=(r,k)=>r.checks.find(x=>x.key===k);
 test('valid Arabic page: metadata, heading, link targets and form naming',()=>{
@@ -19,7 +19,7 @@ test('valid Arabic page: metadata, heading, link targets and form naming',()=>{
   'input,select,textarea':[element('INPUT',{type:'text'},{labels:[{}]}),element('INPUT',{type:'hidden'})],
   'a[href]':[element('A',{href:'#contact'}),element('A',{href:'https://other.test/guide'}),element('A',{href:'tel:+971000000000'})]
  }});
- assert.equal(r.checks.length,11);assert.equal(r.checks.filter(x=>x.status==='review').length,0);assert.equal(pick(r,'images').emptyAlt,1);assert.equal(pick(r,'links').external,1);assert.equal(pick(r,'forms').total,1);
+ assert.equal(r.checks.length,12);assert.equal(r.checks.filter(x=>x.status==='review').length,0);assert.equal(pick(r,'images').emptyAlt,1);assert.equal(pick(r,'links').external,1);assert.equal(pick(r,'forms').total,1);
 });
 test('missing metadata, noindex, broken anchor, ALT and naming hints',()=>{
  const r=run({title:'',lang:'ar',dir:'ltr',groups:{
@@ -43,4 +43,31 @@ test('manifest least privilege and no remote URLs',()=>{
  const m=JSON.parse(fs.readFileSync(__dirname+'/manifest.json'));
  assert.deepEqual(m.permissions,['activeTab','scripting']);assert.equal(m.host_permissions,undefined);assert.equal(m.background,undefined);assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions.required,['none']);
  for(const f of ['audit.js','popup.js','popup.html','popup.css']) assert.doesNotMatch(fs.readFileSync(__dirname+'/'+f,'utf8'),/\b(?:fetch\s*\(|XMLHttpRequest|WebSocket|chrome\.storage|browser\.storage)/);
+});
+
+test('image details prioritize missing ALT and infer format without loading',()=>{
+ const r=run({groups:{
+  'img':[
+   element('IMG',{alt:'PRIVATE ALT',src:'/image.jpeg'},{naturalWidth:600,naturalHeight:400,getBoundingClientRect:()=>({width:300,height:200})}),
+   element('IMG',{src:'/secret.webp?token=SECRET_QUERY'},{naturalWidth:1600,naturalHeight:900,getBoundingClientRect:()=>({width:400,height:225})}),
+   element('IMG',{alt:'',src:'data:image/avif;base64,SECRET_CONTENT'})
+  ],
+  'meta[name]':[element('META',{name:'twitter:card',content:'summary_large_image'}),element('META',{name:'twitter:image',content:'https://secret.example/img.png'})],
+  'meta[property]':[element('META',{property:'og:image',content:'https://secret.example/photo.png'}),element('META',{property:'og:image:width',content:'1200'}),element('META',{property:'og:image:height',content:'630'})]
+ },resources:[{initiatorType:'img',name:'https://example.test/secret.webp?token=SECRET_QUERY',encodedBodySize:22311},{initiatorType:'img',name:'https://example.test/image.jpeg',encodedBodySize:0}]});
+ assert.deepEqual(r.imageDetails.map(x=>x.index),[2,3,1]);assert.equal(r.imageDetails[0].format,'webp');assert.equal(r.imageDetails[0].bytes,22311);assert.equal(r.imageDetails[1].format,'avif');assert.equal(r.imageDetails[2].bytes,null);
+ assert.equal(pick(r,'imageFormats').oversized,1);assert.equal(pick(r,'imageFormats').webp,1);assert.equal(pick(r,'imageFormats').loadedBytesKnown,1);assert.equal(pick(r,'imageFormats').totalKnownBytes,22311);
+ assert.equal(pick(r,'social').twitterCard,true);assert.equal(pick(r,'social').declaredWidth,1200);assert.equal(pick(r,'social').declaredHeight,630);
+ assert.doesNotMatch(JSON.stringify(r),/PRIVATE ALT|SECRET_QUERY|SECRET_CONTENT|secret\.example|secret\.webp/);
+});
+test('retains aggregate counts while limiting details to 100',()=>{
+ const r=run({groups:{img:Array.from({length:105},(_,i)=>element('IMG',i===104?{}:{alt:'x',src:'/a.webp'}))}});
+ assert.equal(r.imageDetails.length,100);assert.equal(r.totalImages,105);assert.equal(r.imageDetails[0].index,105);assert.equal(pick(r,'imageFormats').webp,104);
+});
+test('locate scrolls only matching image on same document',()=>{
+ let calls=0;const img=element('IMG',{}, {scrollIntoView:()=>calls++});
+ const ctx={location:{href:'https://example.test/'},document:{querySelectorAll:()=>[img]}};
+ assert.equal(vm.runInNewContext(source+"\nlocateAuditImage('https://elsewhere.test/',1,'missing')",ctx),false);
+ assert.equal(vm.runInNewContext(source+"\nlocateAuditImage('https://example.test/',1,'present')",ctx),false);
+ assert.equal(vm.runInNewContext(source+"\nlocateAuditImage('https://example.test/',1,'missing')",ctx),true);assert.equal(calls,1);
 });
